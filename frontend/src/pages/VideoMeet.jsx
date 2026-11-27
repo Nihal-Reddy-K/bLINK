@@ -169,12 +169,82 @@ const VideoMeet = () => {
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
 
-  useEffect(() => {
+  // Remote video handling – ontrack event added to each peer connection
+    const handleOnTrack = (socketId) => (event) => {
+      const remoteStream = event.streams?.[0];
+      if (!remoteStream) return;
+      remoteStreams.current[socketId] = remoteStream;
+      // Create or reuse a video element for this remote participant
+      let videoEl = document.getElementById(`remote-video-${socketId}`);
+      if (!videoEl) {
+        // Dynamically create a video container if missing (fallback)
+        const container = document.createElement('div');
+        container.id = `remote-container-${socketId}`;
+        container.style = 'position:relative;width:100%;height:100%';
+        videoEl = document.createElement('video');
+        videoEl.id = `remote-video-${socketId}`;
+        videoEl.autoplay = true;
+        videoEl.playsInline = true;
+        videoEl.style = 'width:100%;height:100%;object-fit:cover';
+        container.appendChild(videoEl);
+        document.getElementById('remote-videos-root').appendChild(container);
+      }
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+    };
+
+    // Register ontrack for existing connections
+    Object.keys(pcs.current).forEach((sid) => {
+      const pc = pcs.current[sid];
+      if (pc) pc.ontrack = handleOnTrack(sid);
+    });
+
+    // Register on new peer join
+    socketRef.current?.on('peer-joined', ({ socketId }) => {
+      const pc = pcs.current[socketId];
+      if (pc) pc.ontrack = handleOnTrack(socketId);
+    });
     sidebarTabRef.current = sidebarTab;
   }, [sidebarTab]);
 
   // Keep local video element synced with active stream
-  useEffect(() => {
+  // Remote video handling – ontrack event added to each peer connection
+    const handleOnTrack = (socketId) => (event) => {
+      const remoteStream = event.streams?.[0];
+      if (!remoteStream) return;
+      remoteStreams.current[socketId] = remoteStream;
+      // Create or reuse a video element for this remote participant
+      let videoEl = document.getElementById(`remote-video-${socketId}`);
+      if (!videoEl) {
+        // Dynamically create a video container if missing (fallback)
+        const container = document.createElement('div');
+        container.id = `remote-container-${socketId}`;
+        container.style = 'position:relative;width:100%;height:100%';
+        videoEl = document.createElement('video');
+        videoEl.id = `remote-video-${socketId}`;
+        videoEl.autoplay = true;
+        videoEl.playsInline = true;
+        videoEl.style = 'width:100%;height:100%;object-fit:cover';
+        container.appendChild(videoEl);
+        document.getElementById('remote-videos-root').appendChild(container);
+      }
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+    };
+
+    // Register ontrack for existing connections
+    Object.keys(pcs.current).forEach((sid) => {
+      const pc = pcs.current[sid];
+      if (pc) pc.ontrack = handleOnTrack(sid);
+    });
+
+    // Register on new peer join
+    socketRef.current?.on('peer-joined', ({ socketId }) => {
+      const pc = pcs.current[socketId];
+      if (pc) pc.ontrack = handleOnTrack(socketId);
+    });
     const el = localVideoRef.current;
     if (!el) return;
     const activeStream = screenSharing && screenStreamRef.current ? screenStreamRef.current : localStream;
@@ -346,7 +416,42 @@ const VideoMeet = () => {
     }
   }, [selectedAudioDevice, selectedVideoDevice, startLocalPreview]);
 
-  useEffect(() => {
+  // Remote video handling – ontrack event added to each peer connection
+    const handleOnTrack = (socketId) => (event) => {
+      const remoteStream = event.streams?.[0];
+      if (!remoteStream) return;
+      remoteStreams.current[socketId] = remoteStream;
+      // Create or reuse a video element for this remote participant
+      let videoEl = document.getElementById(`remote-video-${socketId}`);
+      if (!videoEl) {
+        // Dynamically create a video container if missing (fallback)
+        const container = document.createElement('div');
+        container.id = `remote-container-${socketId}`;
+        container.style = 'position:relative;width:100%;height:100%';
+        videoEl = document.createElement('video');
+        videoEl.id = `remote-video-${socketId}`;
+        videoEl.autoplay = true;
+        videoEl.playsInline = true;
+        videoEl.style = 'width:100%;height:100%;object-fit:cover';
+        container.appendChild(videoEl);
+        document.getElementById('remote-videos-root').appendChild(container);
+      }
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+    };
+
+    // Register ontrack for existing connections
+    Object.keys(pcs.current).forEach((sid) => {
+      const pc = pcs.current[sid];
+      if (pc) pc.ontrack = handleOnTrack(sid);
+    });
+
+    // Register on new peer join
+    socketRef.current?.on('peer-joined', ({ socketId }) => {
+      const pc = pcs.current[socketId];
+      if (pc) pc.ontrack = handleOnTrack(socketId);
+    });
     let active = true;
     api
       .get(`/meetings/${cleanRoomId}`)
@@ -379,7 +484,42 @@ const VideoMeet = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleanRoomId]);
 
-  useEffect(() => {
+  // Remote video handling – ontrack event added to each peer connection
+    const handleOnTrack = (socketId) => (event) => {
+      const remoteStream = event.streams?.[0];
+      if (!remoteStream) return;
+      remoteStreams.current[socketId] = remoteStream;
+      // Create or reuse a video element for this remote participant
+      let videoEl = document.getElementById(`remote-video-${socketId}`);
+      if (!videoEl) {
+        // Dynamically create a video container if missing (fallback)
+        const container = document.createElement('div');
+        container.id = `remote-container-${socketId}`;
+        container.style = 'position:relative;width:100%;height:100%';
+        videoEl = document.createElement('video');
+        videoEl.id = `remote-video-${socketId}`;
+        videoEl.autoplay = true;
+        videoEl.playsInline = true;
+        videoEl.style = 'width:100%;height:100%;object-fit:cover';
+        container.appendChild(videoEl);
+        document.getElementById('remote-videos-root').appendChild(container);
+      }
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+    };
+
+    // Register ontrack for existing connections
+    Object.keys(pcs.current).forEach((sid) => {
+      const pc = pcs.current[sid];
+      if (pc) pc.ontrack = handleOnTrack(sid);
+    });
+
+    // Register on new peer join
+    socketRef.current?.on('peer-joined', ({ socketId }) => {
+      const pc = pcs.current[socketId];
+      if (pc) pc.ontrack = handleOnTrack(socketId);
+    });
     if (!meetingJoined) return;
     const interval = setInterval(() => {
       setSecondsElapsed((prev) => prev + 1);
@@ -387,7 +527,42 @@ const VideoMeet = () => {
     return () => clearInterval(interval);
   }, [meetingJoined]);
 
-  useEffect(() => {
+  // Remote video handling – ontrack event added to each peer connection
+    const handleOnTrack = (socketId) => (event) => {
+      const remoteStream = event.streams?.[0];
+      if (!remoteStream) return;
+      remoteStreams.current[socketId] = remoteStream;
+      // Create or reuse a video element for this remote participant
+      let videoEl = document.getElementById(`remote-video-${socketId}`);
+      if (!videoEl) {
+        // Dynamically create a video container if missing (fallback)
+        const container = document.createElement('div');
+        container.id = `remote-container-${socketId}`;
+        container.style = 'position:relative;width:100%;height:100%';
+        videoEl = document.createElement('video');
+        videoEl.id = `remote-video-${socketId}`;
+        videoEl.autoplay = true;
+        videoEl.playsInline = true;
+        videoEl.style = 'width:100%;height:100%;object-fit:cover';
+        container.appendChild(videoEl);
+        document.getElementById('remote-videos-root').appendChild(container);
+      }
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+    };
+
+    // Register ontrack for existing connections
+    Object.keys(pcs.current).forEach((sid) => {
+      const pc = pcs.current[sid];
+      if (pc) pc.ontrack = handleOnTrack(sid);
+    });
+
+    // Register on new peer join
+    socketRef.current?.on('peer-joined', ({ socketId }) => {
+      const pc = pcs.current[socketId];
+      if (pc) pc.ontrack = handleOnTrack(socketId);
+    });
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sidebarTab]);
 
