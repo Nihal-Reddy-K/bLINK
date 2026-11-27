@@ -169,85 +169,13 @@ const VideoMeet = () => {
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
 
-  // Remote video handling – ontrack event added to each peer connection
-  useEffect(() => {
-    const handleOnTrack = (socketId) => (event) => {
-      const remoteStream = event.streams?.[0];
-      if (!remoteStream) return;
-      remoteStreams.current[socketId] = remoteStream;
-      let videoEl = document.getElementById(`remote-video-${socketId}`);
-      if (!videoEl) {
-        const container = document.createElement('div');
-        container.id = `remote-container-${socketId}`;
-        container.style = 'position:relative;width:100%;height:100%';
-        videoEl = document.createElement('video');
-        videoEl.id = `remote-video-${socketId}`;
-        videoEl.autoplay = true;
-        videoEl.playsInline = true;
-        videoEl.style = 'width:100%;height:100%;object-fit:cover';
-        container.appendChild(videoEl);
-        document.getElementById('remote-videos-root')?.appendChild(container);
-      }
-      if (videoEl.srcObject !== remoteStream) {
-        videoEl.srcObject = remoteStream;
-      }
-    };
-
-    // Register ontrack for existing connections
-    Object.keys(pcs.current).forEach((sid) => {
-      const pc = pcs.current[sid];
-      if (pc) pc.ontrack = handleOnTrack(sid);
-    });
-
-    // Register on new peer join
-    socketRef.current?.on('peer-joined', ({ socketId }) => {
-      const pc = pcs.current[socketId];
-      if (pc) pc.ontrack = handleOnTrack(socketId);
-    });
-  }, [cleanRoomId]);
-
-  // Keep sidebarTabRef up‑to‑date
+  // Keep sidebarTabRef up-to-date
   useEffect(() => {
     sidebarTabRef.current = sidebarTab;
   }, [sidebarTab]);
 
   // Keep local video element synced with active stream
-  // Duplicate ontrack block removed – logic moved earlier
-    const handleOnTrack = (socketId) => (event) => {
-      const remoteStream = event.streams?.[0];
-      if (!remoteStream) return;
-      remoteStreams.current[socketId] = remoteStream;
-      // Create or reuse a video element for this remote participant
-      let videoEl = document.getElementById(`remote-video-${socketId}`);
-      if (!videoEl) {
-        // Dynamically create a video container if missing (fallback)
-        const container = document.createElement('div');
-        container.id = `remote-container-${socketId}`;
-        container.style = 'position:relative;width:100%;height:100%';
-        videoEl = document.createElement('video');
-        videoEl.id = `remote-video-${socketId}`;
-        videoEl.autoplay = true;
-        videoEl.playsInline = true;
-        videoEl.style = 'width:100%;height:100%;object-fit:cover';
-        container.appendChild(videoEl);
-        document.getElementById('remote-videos-root').appendChild(container);
-      }
-      if (videoEl.srcObject !== remoteStream) {
-        videoEl.srcObject = remoteStream;
-      }
-    };
-
-    // Register ontrack for existing connections
-    Object.keys(pcs.current).forEach((sid) => {
-      const pc = pcs.current[sid];
-      if (pc) pc.ontrack = handleOnTrack(sid);
-    });
-
-    // Register on new peer join
-    socketRef.current?.on('peer-joined', ({ socketId }) => {
-      const pc = pcs.current[socketId];
-      if (pc) pc.ontrack = handleOnTrack(socketId);
-    });
+  useEffect(() => {
     const el = localVideoRef.current;
     if (!el) return;
     const activeStream = screenSharing && screenStreamRef.current ? screenStreamRef.current : localStream;
@@ -255,6 +183,20 @@ const VideoMeet = () => {
       el.srcObject = activeStream;
     }
   }, [localStream, screenSharing, showDeviceSetup, meetingJoined]);
+
+  // Meeting timer
+  useEffect(() => {
+    if (!meetingJoined) return;
+    const interval = setInterval(() => {
+      setSecondsElapsed((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [meetingJoined]);
+
+  // Scroll chat to bottom when messages update
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, sidebarTab]);
 
   const stopScreenShare = useCallback(() => {
     if (screenStreamRef.current) {
@@ -347,13 +289,11 @@ const VideoMeet = () => {
         stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: audioConstraint });
         setMediaWarning('');
       } catch {
-        // Fallback to audio-only if camera is unavailable or denied
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: audioConstraint });
           setVideoEnabled(false);
           setMediaWarning('Camera unavailable or permission denied. Joined with audio only.');
         } catch {
-          // Fallback to video-only if mic is unavailable or denied
           try {
             stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
             setAudioEnabled(false);
@@ -419,42 +359,8 @@ const VideoMeet = () => {
     }
   }, [selectedAudioDevice, selectedVideoDevice, startLocalPreview]);
 
-  // Duplicate ontrack block removed – logic moved earlier
-    const handleOnTrack = (socketId) => (event) => {
-      const remoteStream = event.streams?.[0];
-      if (!remoteStream) return;
-      remoteStreams.current[socketId] = remoteStream;
-      // Create or reuse a video element for this remote participant
-      let videoEl = document.getElementById(`remote-video-${socketId}`);
-      if (!videoEl) {
-        // Dynamically create a video container if missing (fallback)
-        const container = document.createElement('div');
-        container.id = `remote-container-${socketId}`;
-        container.style = 'position:relative;width:100%;height:100%';
-        videoEl = document.createElement('video');
-        videoEl.id = `remote-video-${socketId}`;
-        videoEl.autoplay = true;
-        videoEl.playsInline = true;
-        videoEl.style = 'width:100%;height:100%;object-fit:cover';
-        container.appendChild(videoEl);
-        document.getElementById('remote-videos-root').appendChild(container);
-      }
-      if (videoEl.srcObject !== remoteStream) {
-        videoEl.srcObject = remoteStream;
-      }
-    };
-
-    // Register ontrack for existing connections
-    Object.keys(pcs.current).forEach((sid) => {
-      const pc = pcs.current[sid];
-      if (pc) pc.ontrack = handleOnTrack(sid);
-    });
-
-    // Register on new peer join
-    socketRef.current?.on('peer-joined', ({ socketId }) => {
-      const pc = pcs.current[socketId];
-      if (pc) pc.ontrack = handleOnTrack(socketId);
-    });
+  // Load meeting info & enumerate devices on mount
+  useEffect(() => {
     let active = true;
     api
       .get(`/meetings/${cleanRoomId}`)
@@ -486,88 +392,6 @@ const VideoMeet = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleanRoomId]);
-
-  // Duplicate ontrack block removed – logic moved earlier
-    const handleOnTrack = (socketId) => (event) => {
-      const remoteStream = event.streams?.[0];
-      if (!remoteStream) return;
-      remoteStreams.current[socketId] = remoteStream;
-      // Create or reuse a video element for this remote participant
-      let videoEl = document.getElementById(`remote-video-${socketId}`);
-      if (!videoEl) {
-        // Dynamically create a video container if missing (fallback)
-        const container = document.createElement('div');
-        container.id = `remote-container-${socketId}`;
-        container.style = 'position:relative;width:100%;height:100%';
-        videoEl = document.createElement('video');
-        videoEl.id = `remote-video-${socketId}`;
-        videoEl.autoplay = true;
-        videoEl.playsInline = true;
-        videoEl.style = 'width:100%;height:100%;object-fit:cover';
-        container.appendChild(videoEl);
-        document.getElementById('remote-videos-root').appendChild(container);
-      }
-      if (videoEl.srcObject !== remoteStream) {
-        videoEl.srcObject = remoteStream;
-      }
-    };
-
-    // Register ontrack for existing connections
-    Object.keys(pcs.current).forEach((sid) => {
-      const pc = pcs.current[sid];
-      if (pc) pc.ontrack = handleOnTrack(sid);
-    });
-
-    // Register on new peer join
-    socketRef.current?.on('peer-joined', ({ socketId }) => {
-      const pc = pcs.current[socketId];
-      if (pc) pc.ontrack = handleOnTrack(socketId);
-    });
-    if (!meetingJoined) return;
-    const interval = setInterval(() => {
-      setSecondsElapsed((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [meetingJoined]);
-
-  // Duplicate ontrack block removed – logic moved earlier
-    const handleOnTrack = (socketId) => (event) => {
-      const remoteStream = event.streams?.[0];
-      if (!remoteStream) return;
-      remoteStreams.current[socketId] = remoteStream;
-      // Create or reuse a video element for this remote participant
-      let videoEl = document.getElementById(`remote-video-${socketId}`);
-      if (!videoEl) {
-        // Dynamically create a video container if missing (fallback)
-        const container = document.createElement('div');
-        container.id = `remote-container-${socketId}`;
-        container.style = 'position:relative;width:100%;height:100%';
-        videoEl = document.createElement('video');
-        videoEl.id = `remote-video-${socketId}`;
-        videoEl.autoplay = true;
-        videoEl.playsInline = true;
-        videoEl.style = 'width:100%;height:100%;object-fit:cover';
-        container.appendChild(videoEl);
-        document.getElementById('remote-videos-root').appendChild(container);
-      }
-      if (videoEl.srcObject !== remoteStream) {
-        videoEl.srcObject = remoteStream;
-      }
-    };
-
-    // Register ontrack for existing connections
-    Object.keys(pcs.current).forEach((sid) => {
-      const pc = pcs.current[sid];
-      if (pc) pc.ontrack = handleOnTrack(sid);
-    });
-
-    // Register on new peer join
-    socketRef.current?.on('peer-joined', ({ socketId }) => {
-      const pc = pcs.current[socketId];
-      if (pc) pc.ontrack = handleOnTrack(socketId);
-    });
-    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, sidebarTab]);
 
   const handleCreateMissingRoom = async () => {
     setMeetingLoading(true);
@@ -712,7 +536,6 @@ const VideoMeet = () => {
   };
 
   const initSocketAndJoin = async () => {
-    // Record participant in meeting via REST API first
     try {
       const joinRes = await api.post(`/meetings/${cleanRoomId}/join`);
       if (joinRes.data.success && joinRes.data.meeting) {
@@ -720,7 +543,6 @@ const VideoMeet = () => {
         setMeetingCreator(joinRes.data.meeting.creator);
         setMeetingWaitingRoomEnabled(Boolean(joinRes.data.meeting.waitingRoomEnabled));
       }
-      // Refresh chat history now that user is authorized participant
       const detailsRes = await api.get(`/meetings/${cleanRoomId}`);
       if (detailsRes.data.success) {
         setMessages(detailsRes.data.messages || []);
@@ -790,6 +612,18 @@ const VideoMeet = () => {
         if (prev.find((p) => p.socketId === peerInfo.socketId)) return prev;
         return [...prev, peerInfo];
       });
+
+      // Create peer connection for the new joiner (they will send an offer)
+      if (!pcs.current[peerInfo.socketId]) {
+        const pc = createPeerConnection(peerInfo.socketId);
+        pcs.current[peerInfo.socketId] = pc;
+
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => {
+            pc.addTrack(track, localStreamRef.current);
+          });
+        }
+      }
     });
 
     socketRef.current.on('receive-offer', async ({ senderSocketId, offer }) => {
@@ -885,7 +719,11 @@ const VideoMeet = () => {
     });
 
     socketRef.current.on('receive-chat-message', (message) => {
-      setMessages((prev) => [...prev, message]);
+      setMessages((prev) => {
+        // Deduplicate by _id
+        if (message._id && prev.find((m) => m._id === message._id)) return prev;
+        return [...prev, message];
+      });
       const notificationsEnabled = localStorage.getItem('blink_setting_notifications') !== 'false';
       if (sidebarTabRef.current !== 'chat' && notificationsEnabled) {
         setUnreadCount((prev) => prev + 1);
