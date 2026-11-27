@@ -14,6 +14,7 @@ import { notFound, errorHandler, sanitizeNoSql } from './middlewares/errorHandle
 dotenv.config();
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 
 // Build allowed CORS origins from env (supports comma-separated list)
