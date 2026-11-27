@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -15,6 +15,10 @@ import {
   Divider,
   Switch,
   FormControlLabel,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
   Snackbar,
   Alert,
   CircularProgress,
@@ -27,229 +31,253 @@ import {
   Settings,
   ShowChart
 } from '@mui/icons-material';
-
 import { getAvatarProps } from '../utils/avatar';
-
 
 const Profile = () => {
   const { user, updateProfile, getProfileStats } = useAuth();
   const navigate = useNavigate();
 
-  // Profile data state
-  const [name, setName] = useState('');
+  const [name, setName] = useState(user?.name || '');
   const [stats, setStats] = useState({ totalMeetings: 0, totalHours: 0, totalMinutes: 0 });
   const [loadingStats, setLoadingStats] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Settings states (saved in localStorage)
-  const [defaultCameraOn, setDefaultCameraOn] = useState(true);
-  const [defaultMicOn, setDefaultMicOn] = useState(true);
-  const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(false);
+  const [defaultCameraOn, setDefaultCameraOn] = useState(
+    () => user?.preferences?.defaultCameraOn ?? localStorage.getItem('blink_setting_camera') !== 'false'
+  );
+  const [defaultMicOn, setDefaultMicOn] = useState(
+    () => user?.preferences?.defaultMicOn ?? localStorage.getItem('blink_setting_mic') !== 'false'
+  );
+  const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(
+    () => user?.preferences?.waitingRoomEnabled ?? localStorage.getItem('blink_setting_waitingroom') === 'true'
+  );
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    () => user?.preferences?.notificationsEnabled ?? localStorage.getItem('blink_setting_notifications') !== 'false'
+  );
+  const [preferredVideoDevice, setPreferredVideoDevice] = useState(
+    () => user?.preferences?.preferredVideoDevice || localStorage.getItem('blink_preferred_video') || ''
+  );
+  const [preferredAudioDevice, setPreferredAudioDevice] = useState(
+    () => user?.preferences?.preferredAudioDevice || localStorage.getItem('blink_preferred_audio') || ''
+  );
 
-  // Feedbacks
+  const [videoDevices, setVideoDevices] = useState([]);
+  const [audioDevices, setAudioDevices] = useState([]);
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
 
   useEffect(() => {
-    if (user) {
-      setName(user.name);
-    }
+    let active = true;
+    getProfileStats()
+      .then((data) => {
+        if (active && data?.success) {
+          setStats(data.stats);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingStats(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [getProfileStats]);
 
-    // Load meeting settings
-    const camSetting = localStorage.getItem('blink_setting_camera');
-    const micSetting = localStorage.getItem('blink_setting_mic');
-    const wrSetting = localStorage.getItem('blink_setting_waitingroom');
-
-    if (camSetting !== null) setDefaultCameraOn(camSetting === 'true');
-    if (micSetting !== null) setDefaultMicOn(micSetting === 'true');
-    if (wrSetting !== null) setWaitingRoomEnabled(wrSetting === 'true');
-
-    fetchStats();
-  }, [user]);
-
-  const fetchStats = async () => {
-    setLoadingStats(true);
-    const data = await getProfileStats();
-    if (data && data.success) {
-      setStats(data.stats);
-    }
-    setLoadingStats(false);
-  };
+  useEffect(() => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => {
+        setVideoDevices(devices.filter((d) => d.kind === 'videoinput'));
+        setAudioDevices(devices.filter((d) => d.kind === 'audioinput'));
+      })
+      .catch(() => {});
+  }, []);
 
   const handleCloseToast = () => {
-    setToast({ ...toast, open: false });
+    setToast((prev) => ({ ...prev, open: false }));
   };
 
+  const persistPreferences = async (nextPrefs, feedbackMessage) => {
+    localStorage.setItem('blink_setting_camera', String(nextPrefs.defaultCameraOn));
+    localStorage.setItem('blink_setting_mic', String(nextPrefs.defaultMicOn));
+    localStorage.setItem('blink_setting_waitingroom', String(nextPrefs.waitingRoomEnabled));
+    localStorage.setItem('blink_setting_notifications', String(nextPrefs.notificationsEnabled));
+    localStorage.setItem('blink_preferred_video', nextPrefs.preferredVideoDevice || '');
+    localStorage.setItem('blink_preferred_audio', nextPrefs.preferredAudioDevice || '');
 
+    const result = await updateProfile(undefined, undefined, nextPrefs);
+    if (result.success) {
+      setToast({ open: true, message: feedbackMessage, severity: 'success' });
+    } else {
+      setToast({ open: true, message: result.message || 'Failed to save preferences', severity: 'error' });
+    }
+  };
 
-  const handleSaveProfile = async () => {
-    if (!name.trim()) {
-      setToast({ open: true, message: 'Name cannot be empty', severity: 'warning' });
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    if (!name.trim() || name.trim().length < 2) {
+      setToast({ open: true, message: 'Display name must be at least 2 characters', severity: 'warning' });
       return;
     }
 
     setIsSaving(true);
-    const result = await updateProfile(name.trim(), "");
+    const result = await updateProfile(name.trim(), user?.avatar || 'avatar1', {
+      defaultCameraOn,
+      defaultMicOn,
+      waitingRoomEnabled,
+      notificationsEnabled,
+      preferredVideoDevice,
+      preferredAudioDevice
+    });
     setIsSaving(false);
 
     if (result.success) {
-      setToast({ open: true, message: 'Profile updated successfully!', severity: 'success' });
+      setToast({ open: true, message: 'Profile and preferences saved', severity: 'success' });
     } else {
       setToast({ open: true, message: result.message || 'Failed to update profile', severity: 'error' });
     }
   };
 
-  const handleCameraToggle = (e) => {
-    const val = e.target.checked;
-    setDefaultCameraOn(val);
-    localStorage.setItem('blink_setting_camera', val ? 'true' : 'false');
-    setToast({ open: true, message: `Default camera set to ${val ? 'ON' : 'OFF'}`, severity: 'info' });
-  };
-
-  const handleMicToggle = (e) => {
-    const val = e.target.checked;
-    setDefaultMicOn(val);
-    localStorage.setItem('blink_setting_mic', val ? 'true' : 'false');
-    setToast({ open: true, message: `Default mic set to ${val ? 'ON' : 'OFF'}`, severity: 'info' });
-  };
-
-  const handleWaitingRoomToggle = (e) => {
-    const val = e.target.checked;
-    setWaitingRoomEnabled(val);
-    localStorage.setItem('blink_setting_waitingroom', val ? 'true' : 'false');
-    setToast({ open: true, message: `Waiting room protection ${val ? 'ENABLED' : 'DISABLED'}`, severity: 'info' });
+  const currentPrefs = {
+    defaultCameraOn,
+    defaultMicOn,
+    waitingRoomEnabled,
+    notificationsEnabled,
+    preferredVideoDevice,
+    preferredAudioDevice
   };
 
   return (
-    <Container maxWidth="md" sx={{ py: 6 }}>
-      {/* Background blobs */}
-      <div className="blob-container">
-        <div className="blob blob-1"></div>
-        <div className="blob blob-2"></div>
-      </div>
-
-      <Box sx={{ mb: 4 }} className="animate-fade-in">
+    <Container maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
+      <Box sx={{ mb: 3 }} className="animate-fade-in">
         <Button startIcon={<ArrowBack />} onClick={() => navigate('/dashboard')} sx={{ color: 'var(--text-secondary)' }}>
           Back to Dashboard
         </Button>
       </Box>
 
-      <Grid container spacing={4} className="animate-fade-in">
-        {/* LEFT COLUMN: EDIT PROFILE */}
+      <Grid container spacing={3} className="animate-fade-in">
         <Grid item xs={12} md={7}>
           <Card sx={{ height: '100%' }}>
-            <CardContent sx={{ p: 4 }}>
-              <Typography variant="h5" sx={{ fontWeight: 700, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Settings sx={{ color: 'var(--primary)' }} /> Edit Profile Settings
+            <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
+              <Typography variant="h6" sx={{ fontWeight: 700, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Settings sx={{ color: 'var(--primary)' }} /> Profile &amp; Account
               </Typography>
 
-              <Stack spacing={3.5}>
-                {/* Avatar Display */}
-                <Box>
-                  <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--text-secondary)', mb: 2 }}>
-                    Profile Avatar
-                  </Typography>
-                  <Stack direction="row" spacing={3} alignItems="center" sx={{ mb: 1 }}>
+              <Box component="form" onSubmit={handleSaveProfile}>
+                <Stack spacing={3}>
+                  <Stack direction="row" spacing={2.5} alignItems="center">
                     <Avatar
-                      {...getAvatarProps(name, {
-                        width: 76,
-                        height: 76,
-                        fontSize: '2rem',
-                        border: '3px solid var(--primary)',
-                        boxShadow: '0 0 15px rgba(139, 92, 246, 0.3)'
+                      {...getAvatarProps(name || user?.username, {
+                        width: 68,
+                        height: 68,
+                        fontSize: '1.8rem'
                       })}
                     />
                     <Box>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                        Dynamic Letter Avatar
+                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                        {name || user?.name}
                       </Typography>
                       <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>
-                        Your avatar is generated automatically from your display name
+                        @{user?.username}
                       </Typography>
                     </Box>
                   </Stack>
-                </Box>
 
-                <Divider sx={{ borderColor: 'var(--card-border)' }} />
+                  <Divider sx={{ borderColor: 'var(--card-border)' }} />
 
-                {/* Name & Username Inputs */}
-                <TextField
-                  label="Display Name"
-                  variant="outlined"
-                  fullWidth
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+                  <TextField
+                    label="Display Name"
+                    fullWidth
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
 
-                <TextField
-                  label="Username"
-                  variant="outlined"
-                  fullWidth
-                  value={user?.username || ''}
-                  disabled
-                  helperText="Usernames cannot be changed."
-                />
+                  <TextField
+                    label="Username"
+                    fullWidth
+                    value={user?.username || ''}
+                    disabled
+                    helperText="Usernames are permanent identifiers."
+                  />
 
-                {/* Save Button */}
-                <Button
-                  variant="contained"
-                  startIcon={isSaving ? <CircularProgress size={20} color="inherit" /> : <Save />}
-                  onClick={handleSaveProfile}
-                  disabled={isSaving}
-                  sx={{ py: 1.5, mt: 1 }}
-                >
-                  Save Profile Changes
-                </Button>
-              </Stack>
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="pref-camera-label">Preferred Camera</InputLabel>
+                    <Select
+                      labelId="pref-camera-label"
+                      value={videoDevices.some((d) => d.deviceId === preferredVideoDevice) ? preferredVideoDevice : ''}
+                      label="Preferred Camera"
+                      onChange={(e) => setPreferredVideoDevice(e.target.value)}
+                    >
+                      <MenuItem value="">System Default</MenuItem>
+                      {videoDevices.map((d) => (
+                        <MenuItem key={d.deviceId} value={d.deviceId}>
+                          {d.label || `Camera (${d.deviceId.slice(0, 6)})`}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="pref-mic-label">Preferred Microphone</InputLabel>
+                    <Select
+                      labelId="pref-mic-label"
+                      value={audioDevices.some((d) => d.deviceId === preferredAudioDevice) ? preferredAudioDevice : ''}
+                      label="Preferred Microphone"
+                      onChange={(e) => setPreferredAudioDevice(e.target.value)}
+                    >
+                      <MenuItem value="">System Default</MenuItem>
+                      {audioDevices.map((d) => (
+                        <MenuItem key={d.deviceId} value={d.deviceId}>
+                          {d.label || `Microphone (${d.deviceId.slice(0, 6)})`}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    startIcon={isSaving ? <CircularProgress size={18} color="inherit" /> : <Save />}
+                    disabled={isSaving}
+                    sx={{ py: 1.3 }}
+                  >
+                    Save Changes
+                  </Button>
+                </Stack>
+              </Box>
             </CardContent>
           </Card>
         </Grid>
 
-        {/* RIGHT COLUMN: STATS & CONTROLS */}
         <Grid item xs={12} md={5}>
-          <Stack spacing={4}>
-            {/* Statistics */}
+          <Stack spacing={3}>
             <Card>
-              <CardContent sx={{ p: 4 }}>
-                <Typography variant="h6" sx={{ fontWeight: 700, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <ShowChart sx={{ color: 'var(--secondary)' }} /> Conferencing Statistics
+              <CardContent sx={{ p: 3.5 }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, mb: 2.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <ShowChart sx={{ color: 'var(--secondary)' }} /> Activity Summary
                 </Typography>
 
-                <Stack spacing={3}>
+                <Stack spacing={2}>
                   <Box>
-                    <Typography variant="body2" sx={{ color: 'var(--text-secondary)', mb: 0.5 }}>
-                      Total Meetings Attended
+                    <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>
+                      Meetings Attended
                     </Typography>
                     {loadingStats ? (
-                      <Skeleton variant="text" width="30%" height={36} />
+                      <Skeleton variant="text" width="40%" height={32} />
                     ) : (
-                      <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                        {stats.totalMeetings} meetings
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                        {stats.totalMeetings}
                       </Typography>
                     )}
                   </Box>
-
                   <Box>
-                    <Typography variant="body2" sx={{ color: 'var(--text-secondary)', mb: 0.5 }}>
-                      Cumulative Meeting Hours
+                    <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>
+                      Total Time
                     </Typography>
                     {loadingStats ? (
-                      <Skeleton variant="text" width="40%" height={36} />
+                      <Skeleton variant="text" width="40%" height={32} />
                     ) : (
-                      <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                        {stats.totalHours} hrs
-                      </Typography>
-                    )}
-                  </Box>
-
-                  <Box>
-                    <Typography variant="body2" sx={{ color: 'var(--text-secondary)', mb: 0.5 }}>
-                      Minutes Logged
-                    </Typography>
-                    {loadingStats ? (
-                      <Skeleton variant="text" width="30%" height={36} />
-                    ) : (
-                      <Typography variant="h4" sx={{ fontWeight: 800 }}>
-                        {stats.totalMinutes} mins
+                      <Typography variant="h5" sx={{ fontWeight: 700 }}>
+                        {stats.totalHours} hrs ({stats.totalMinutes} mins)
                       </Typography>
                     )}
                   </Box>
@@ -257,26 +285,28 @@ const Profile = () => {
               </CardContent>
             </Card>
 
-            {/* Meeting Preferences Card */}
             <Card>
-              <CardContent sx={{ p: 4 }}>
-                <Typography variant="h6" sx={{ fontWeight: 700, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <VideoSettings sx={{ color: 'var(--accent-pink)' }} /> Room Preferences
+              <CardContent sx={{ p: 3.5 }}>
+                <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <VideoSettings sx={{ color: 'var(--primary)' }} /> Meeting Preferences
                 </Typography>
 
-                <Stack spacing={2}>
+                <Stack spacing={1.5}>
                   <FormControlLabel
                     control={
                       <Switch
                         checked={defaultCameraOn}
-                        onChange={handleCameraToggle}
-                        color="primary"
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setDefaultCameraOn(val);
+                          persistPreferences({ ...currentPrefs, defaultCameraOn: val }, `Default camera ${val ? 'enabled' : 'disabled'}`);
+                        }}
                       />
                     }
                     label={
                       <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Default Camera ON</Typography>
-                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Start calls with camera active</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Default Camera On</Typography>
+                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Join calls with video active</Typography>
                       </Box>
                     }
                   />
@@ -285,14 +315,17 @@ const Profile = () => {
                     control={
                       <Switch
                         checked={defaultMicOn}
-                        onChange={handleMicToggle}
-                        color="primary"
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setDefaultMicOn(val);
+                          persistPreferences({ ...currentPrefs, defaultMicOn: val }, `Default microphone ${val ? 'enabled' : 'disabled'}`);
+                        }}
                       />
                     }
                     label={
                       <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Default Mic ON</Typography>
-                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Start calls with microphone unmuted</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Default Microphone On</Typography>
+                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Join calls unmuted</Typography>
                       </Box>
                     }
                   />
@@ -301,14 +334,36 @@ const Profile = () => {
                     control={
                       <Switch
                         checked={waitingRoomEnabled}
-                        onChange={handleWaitingRoomToggle}
-                        color="primary"
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setWaitingRoomEnabled(val);
+                          persistPreferences({ ...currentPrefs, waitingRoomEnabled: val }, `Waiting room ${val ? 'enabled' : 'disabled'}`);
+                        }}
                       />
                     }
                     label={
                       <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Enable Waiting Room</Typography>
-                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Host must approve guest entries</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Waiting Room</Typography>
+                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Require host approval for new rooms</Typography>
+                      </Box>
+                    }
+                  />
+
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={notificationsEnabled}
+                        onChange={(e) => {
+                          const val = e.target.checked;
+                          setNotificationsEnabled(val);
+                          persistPreferences({ ...currentPrefs, notificationsEnabled: val }, `Notifications ${val ? 'enabled' : 'disabled'}`);
+                        }}
+                      />
+                    }
+                    label={
+                      <Box>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>Chat Notifications</Typography>
+                        <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>Show unread message badges</Typography>
                       </Box>
                     }
                   />
@@ -319,7 +374,6 @@ const Profile = () => {
         </Grid>
       </Grid>
 
-      {/* Snackbar Alerts */}
       <Snackbar
         open={toast.open}
         autoHideDuration={3000}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -31,9 +31,7 @@ import {
   Videocam,
   Close
 } from '@mui/icons-material';
-
 import { getAvatarProps } from '../utils/avatar';
-
 
 const Navbar = () => {
   const { user, logout, themeMode, toggleTheme } = useAuth();
@@ -52,45 +50,40 @@ const Navbar = () => {
     setAnchorEl(null);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     handleMenuClose();
-    logout();
+    await logout();
     navigate('/');
   };
 
   const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen);
+    setMobileOpen((prev) => !prev);
   };
 
   const isMenuOpen = Boolean(anchorEl);
   const isLandingPage = location.pathname === '/';
 
-  // Navigation Links definition
-  const links = user 
+  const links = user
     ? [
         { label: 'Dashboard', path: '/dashboard', icon: <DashboardIcon fontSize="small" /> },
         { label: 'Profile Settings', path: '/profile', icon: <Person fontSize="small" /> }
       ]
     : [
         { label: 'Features', path: '/#features' },
-        { label: 'Why bLINK', path: '/#why' },
+        { label: 'Security', path: '/#why' },
         { label: 'About', path: '/#about' }
       ];
 
   const handleNavClick = (path) => {
     if (path.startsWith('/#')) {
+      const id = path.substring(2);
       if (!isLandingPage) {
         navigate('/');
-        // Let it load and scroll
         setTimeout(() => {
-          const id = path.substring(2);
-          const element = document.getElementById(id);
-          if (element) element.scrollIntoView({ behavior: 'smooth' });
+          document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
         }, 100);
       } else {
-        const id = path.substring(2);
-        const element = document.getElementById(id);
-        if (element) element.scrollIntoView({ behavior: 'smooth' });
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
       }
     } else {
       navigate(path);
@@ -98,72 +91,66 @@ const Navbar = () => {
     setMobileOpen(false);
   };
 
-
-
   return (
     <>
       <AppBar
         position="sticky"
+        elevation={0}
         sx={{
-          background: 'var(--card-bg)',
-          backdropFilter: 'var(--glass-blur)',
+          backgroundColor: 'var(--surface-elevated)',
           borderBottom: '1px solid var(--card-border)',
-          boxShadow: 'var(--glass-shadow)',
+          color: 'var(--text-primary)',
           top: 0,
-          zIndex: 1100,
+          zIndex: 1100
         }}
       >
         <Container maxWidth="lg">
-          <Toolbar disableGutters sx={{ justifyContent: 'space-between', height: '70px' }}>
-            {/* Logo */}
+          <Toolbar disableGutters sx={{ justifyContent: 'space-between', height: '68px' }}>
             <Box
-              sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+              component="button"
               onClick={() => navigate(user ? '/dashboard' : '/')}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1.25,
+                cursor: 'pointer',
+                background: 'none',
+                border: 'none',
+                p: 0,
+                color: 'inherit'
+              }}
+              aria-label="bLINK Home"
             >
               <Box
                 sx={{
-                  background: 'linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%)',
-                  borderRadius: '10px',
+                  backgroundColor: 'var(--primary)',
+                  borderRadius: '9px',
                   p: '6px',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  mr: 1,
-                  boxShadow: '0 0 15px rgba(139, 92, 246, 0.4)',
+                  justifyContent: 'center'
                 }}
               >
-                <Videocam sx={{ color: '#ffffff', fontSize: 24 }} />
+                <Videocam sx={{ color: '#ffffff', fontSize: 22 }} />
               </Box>
-              <Typography
-                variant="h6"
-                noWrap
-                sx={{
-                  fontWeight: 800,
-                  fontSize: '1.4rem',
-                  letterSpacing: '-0.5px',
-                  background: 'linear-gradient(135deg, var(--text-primary) 30%, var(--text-secondary) 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
+              <Typography variant="h6" noWrap sx={{ fontWeight: 800, fontSize: '1.3rem', letterSpacing: '-0.02em' }}>
                 bLINK
               </Typography>
             </Box>
 
-            {/* Desktop Navigation Links */}
             {!isMobile && (
-              <Box sx={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+              <Box component="nav" aria-label="Main navigation" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                 {links.map((link) => (
                   <Button
                     key={link.label}
                     onClick={() => handleNavClick(link.path)}
                     sx={{
                       color: location.pathname === link.path ? 'var(--primary)' : 'var(--text-secondary)',
-                      fontWeight: 500,
+                      fontWeight: location.pathname === link.path ? 600 : 500,
                       '&:hover': {
                         color: 'var(--text-primary)',
-                        backgroundColor: 'transparent',
-                      },
+                        backgroundColor: 'rgba(var(--primary-rgb), 0.06)'
+                      }
                     }}
                   >
                     {link.label}
@@ -172,24 +159,25 @@ const Navbar = () => {
               </Box>
             )}
 
-            {/* Actions / Profile */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              {/* Theme Toggler */}
-              <IconButton onClick={toggleTheme} color="inherit" sx={{ transition: 'transform 0.3s' }}>
-                {themeMode === 'dark' ? <Brightness7 /> : <Brightness4 />}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <IconButton
+                onClick={toggleTheme}
+                aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                sx={{ color: 'var(--text-secondary)' }}
+              >
+                {themeMode === 'dark' ? <Brightness7 fontSize="small" /> : <Brightness4 fontSize="small" />}
               </IconButton>
 
-              {/* User Logged In State */}
               {user ? (
                 <>
                   <IconButton
                     onClick={handleProfileMenuOpen}
-                    sx={{ p: 0, border: '2px solid var(--card-border)', borderRadius: '50%' }}
+                    aria-label="Open user menu"
+                    sx={{ p: 0.25, border: '1px solid var(--card-border)' }}
                   >
-                    <Avatar {...getAvatarProps(user.name || user.username, { width: 36, height: 36 })} />
+                    <Avatar {...getAvatarProps(user.name || user.username, { width: 34, height: 34, fontSize: '0.9rem' })} />
                   </IconButton>
 
-                  {/* Profile Dropdown */}
                   <Menu
                     anchorEl={anchorEl}
                     open={isMenuOpen}
@@ -198,26 +186,25 @@ const Navbar = () => {
                     anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
                     PaperProps={{
                       sx: {
-                        mt: 1.5,
+                        mt: 1,
                         width: 220,
-                        backgroundColor: 'var(--card-bg)',
-                        backdropFilter: 'blur(20px)',
+                        backgroundColor: 'var(--surface-elevated)',
                         border: '1px solid var(--card-border)',
                         color: 'var(--text-primary)',
                         boxShadow: 'var(--glass-shadow)',
-                        borderRadius: '14px',
-                      },
+                        borderRadius: '12px'
+                      }
                     }}
                   >
-                    <Box sx={{ px: 2, py: 1.5 }}>
+                    <Box sx={{ px: 2, py: 1.25 }}>
                       <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                         {user.name}
                       </Typography>
-                      <Typography variant="body2" sx={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+                      <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>
                         @{user.username}
                       </Typography>
                     </Box>
-                    <Divider sx={{ my: 0.5, borderColor: 'var(--card-border)' }} />
+                    <Divider sx={{ borderColor: 'var(--card-border)' }} />
                     <MenuItem
                       onClick={() => {
                         handleMenuClose();
@@ -238,9 +225,9 @@ const Navbar = () => {
                       <ListItemIcon>
                         <Person fontSize="small" sx={{ color: 'var(--text-secondary)' }} />
                       </ListItemIcon>
-                      Profile Settings
+                      Profile &amp; Settings
                     </MenuItem>
-                    <Divider sx={{ my: 0.5, borderColor: 'var(--card-border)' }} />
+                    <Divider sx={{ borderColor: 'var(--card-border)' }} />
                     <MenuItem onClick={handleLogout} sx={{ color: 'var(--danger)' }}>
                       <ListItemIcon>
                         <Logout fontSize="small" sx={{ color: 'var(--danger)' }} />
@@ -250,32 +237,20 @@ const Navbar = () => {
                   </Menu>
                 </>
               ) : (
-                /* Guest State Buttons */
                 !isMobile && (
                   <>
-                    <Button
-                      onClick={() => navigate('/login')}
-                      sx={{ color: 'var(--text-primary)', fontWeight: 600 }}
-                    >
+                    <Button onClick={() => navigate('/login')} sx={{ color: 'var(--text-primary)', fontWeight: 600 }}>
                       Sign In
                     </Button>
-                    <Button
-                      variant="contained"
-                      onClick={() => navigate('/register')}
-                      sx={{
-                        borderRadius: '10px',
-                        boxShadow: '0 4px 10px rgba(139, 92, 246, 0.2)',
-                      }}
-                    >
+                    <Button variant="contained" onClick={() => navigate('/register')}>
                       Get Started
                     </Button>
                   </>
                 )
               )}
 
-              {/* Mobile Drawer Trigger */}
               {isMobile && (
-                <IconButton onClick={handleDrawerToggle} color="inherit">
+                <IconButton onClick={handleDrawerToggle} aria-label="Open navigation menu" color="inherit">
                   <MenuIcon />
                 </IconButton>
               )}
@@ -284,7 +259,6 @@ const Navbar = () => {
         </Container>
       </AppBar>
 
-      {/* Mobile Menu Drawer */}
       <Drawer
         anchor="right"
         open={mobileOpen}
@@ -292,33 +266,26 @@ const Navbar = () => {
         PaperProps={{
           sx: {
             width: '280px',
-            backgroundColor: 'rgba(9, 9, 11, 0.95)',
-            backdropFilter: 'blur(20px)',
+            backgroundColor: 'var(--surface-elevated)',
             borderLeft: '1px solid var(--card-border)',
-            color: '#ffffff',
-            p: 2,
-          },
+            color: 'var(--text-primary)',
+            p: 2
+          }
         }}
       >
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
           <Typography variant="h6" sx={{ fontWeight: 800 }}>
             bLINK
           </Typography>
-          <IconButton onClick={handleDrawerToggle} sx={{ color: '#ffffff' }}>
+          <IconButton onClick={handleDrawerToggle} aria-label="Close navigation menu">
             <Close />
           </IconButton>
         </Box>
-        <List sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           {links.map((link) => (
             <ListItem key={link.label} disablePadding>
-              <ListItemButton
-                onClick={() => handleNavClick(link.path)}
-                sx={{
-                  borderRadius: '10px',
-                  '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.05)' },
-                }}
-              >
-                {link.icon && <ListItemIcon sx={{ color: '#ffffff', minWidth: '40px' }}>{link.icon}</ListItemIcon>}
+              <ListItemButton onClick={() => handleNavClick(link.path)} sx={{ borderRadius: '10px' }}>
+                {link.icon && <ListItemIcon sx={{ minWidth: '36px' }}>{link.icon}</ListItemIcon>}
                 <ListItemText primary={link.label} />
               </ListItemButton>
             </ListItem>
@@ -329,12 +296,7 @@ const Navbar = () => {
               <ListItem disablePadding>
                 <ListItemButton
                   onClick={() => handleNavClick('/login')}
-                  sx={{
-                    borderRadius: '10px',
-                    justifyContent: 'center',
-                    border: '1px solid var(--card-border)',
-                    mb: 1.5,
-                  }}
+                  sx={{ borderRadius: '10px', justifyContent: 'center', border: '1px solid var(--card-border)', mb: 1 }}
                 >
                   <ListItemText primary="Sign In" sx={{ textAlign: 'center' }} />
                 </ListItemButton>
@@ -342,13 +304,9 @@ const Navbar = () => {
               <ListItem disablePadding>
                 <ListItemButton
                   onClick={() => handleNavClick('/register')}
-                  sx={{
-                    borderRadius: '10px',
-                    justifyContent: 'center',
-                    background: 'linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%)',
-                  }}
+                  sx={{ borderRadius: '10px', justifyContent: 'center', backgroundColor: 'var(--primary)', color: '#fff' }}
                 >
-                  <ListItemText primary="Get Started" sx={{ textAlign: 'center', fontWeight: 'bold' }} />
+                  <ListItemText primary="Get Started" sx={{ textAlign: 'center' }} />
                 </ListItemButton>
               </ListItem>
             </>

@@ -1,9 +1,7 @@
-import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { CircularProgress, Box } from '@mui/material';
 
-// Guard for pages that require authentication
 export const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
 
@@ -15,7 +13,7 @@ export const ProtectedRoute = ({ children }) => {
           justifyContent: 'center',
           alignItems: 'center',
           height: '100vh',
-          backgroundColor: 'var(--bg-color)',
+          backgroundColor: 'var(--bg-color)'
         }}
       >
         <CircularProgress color="primary" />
@@ -30,7 +28,6 @@ export const ProtectedRoute = ({ children }) => {
   return children;
 };
 
-// Guard for authentication pages (login/register) to redirect logged-in users
 export const GuestRoute = ({ children }) => {
   const { user, loading } = useAuth();
 
@@ -42,7 +39,7 @@ export const GuestRoute = ({ children }) => {
           justifyContent: 'center',
           alignItems: 'center',
           height: '100vh',
-          backgroundColor: 'var(--bg-color)',
+          backgroundColor: 'var(--bg-color)'
         }}
       >
         <CircularProgress color="primary" />

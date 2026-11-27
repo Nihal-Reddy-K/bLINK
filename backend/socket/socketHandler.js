@@ -1,45 +1,101 @@
 import Meeting from '../models/Meeting.js';
 import Message from '../models/Message.js';
+import { verifyTokenAndFetchUser } from '../middlewares/auth.js';
 
 // In-memory store for active meeting rooms
 const activeRooms = {};
 
-export default function socketHandler(io) {
-  io.on('connection', (socket) => {
-    console.log(`Socket connected: ${socket.id}`);
+const ALLOWED_MEDIA_TYPES = new Set(['audio', 'video', 'screenShare', 'handRaised']);
 
-    // User joins a room (either directly or after waiting room approval)
-    socket.on('join-room', async ({ roomId, username, name, avatar }) => {
-      console.log(`User ${username} (${name}) requesting to join room ${roomId}`);
-      
-      socket.join(roomId);
-      
-      // Initialize room in activeRooms if it doesn't exist
-      if (!activeRooms[roomId]) {
-        activeRooms[roomId] = {
-          creatorUsername: null,
+export default function socketHandler(io) {
+  // Authenticate every Socket.io connection using JWT
+  io.use(async (socket, next) => {
+    try {
+      const authHeader = socket.handshake.headers?.authorization;
+      const bearerToken =
+        authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+      const token = socket.handshake.auth?.token || bearerToken;
+
+      if (!token) {
+        return next(new Error('Authentication required'));
+      }
+
+      const user = await verifyTokenAndFetchUser(token);
+      if (!user) {
+        return next(new Error('Invalid or expired token'));
+      }
+
+      socket.user = {
+        _id: String(user._id),
+        username: user.username,
+        name: user.name,
+        avatar: user.avatar || 'avatar1'
+      };
+      next();
+    } catch (err) {
+      next(new Error('Authentication failed'));
+    }
+  });
+
+  io.on('connection', (socket) => {
+    const { username, name, avatar } = socket.user;
+
+    // User joins a room
+    socket.on('join-room', async ({ roomId } = {}) => {
+      if (typeof roomId !== 'string' || !roomId.trim()) {
+        socket.emit('room-error', { message: 'Invalid room ID' });
+        return;
+      }
+
+      const cleanRoomId = roomId.trim().toLowerCase();
+
+      // Lookup meeting in DB
+      let meeting = null;
+      try {
+        meeting = await Meeting.findOne({ roomId: cleanRoomId });
+      } catch (err) {
+        console.error('Error fetching meeting for socket room:', err.message);
+      }
+
+      if (!meeting) {
+        socket.emit('room-error', { message: 'Meeting room not found' });
+        return;
+      }
+
+      if (!activeRooms[cleanRoomId]) {
+        activeRooms[cleanRoomId] = {
+          creatorUsername: meeting.creator,
           startTime: Date.now(),
           participants: {},
           waitingList: {}
         };
-        
-        // Lookup meeting in DB to find creator
-        try {
-          const meeting = await Meeting.findOne({ roomId });
-          if (meeting) {
-            activeRooms[roomId].creatorUsername = meeting.creator;
-          }
-        } catch (err) {
-          console.error('Error fetching meeting creator for socket room:', err);
+      }
+
+      const room = activeRooms[cleanRoomId];
+
+      // Prevent duplicate participant entries if the same user refreshes/reconnects
+      for (const existingSocketId of Object.keys(room.participants)) {
+        if (
+          room.participants[existingSocketId].username === username &&
+          existingSocketId !== socket.id
+        ) {
+          delete room.participants[existingSocketId];
+          socket.to(cleanRoomId).emit('peer-left', {
+            socketId: existingSocketId,
+            username,
+            name
+          });
         }
       }
 
-      // Add user to participants list
-      activeRooms[roomId].participants[socket.id] = {
+      socket.join(cleanRoomId);
+
+      // Add authenticated user to participants list
+      room.participants[socket.id] = {
         socketId: socket.id,
         username,
         name,
-        avatar: avatar || 'avatar1',
+        avatar,
         audio: true,
         video: true,
         screenShare: false,
@@ -48,54 +104,49 @@ export default function socketHandler(io) {
         joinedAt: Date.now()
       };
 
-      const participants = activeRooms[roomId].participants;
-      const participantList = Object.values(participants);
+      const participantList = Object.values(room.participants);
 
-      // Save user to the Meeting record participants list in MongoDB
+      // Persist participant in Meeting record (both MongoDB and memoryDb)
       try {
-        const meeting = await Meeting.findOne({ roomId });
-        if (meeting) {
-          if (!meeting.participants.includes(username)) {
-            const updatedParticipants = [...meeting.participants, username];
-            await Meeting.raw.updateOne(
-              { roomId },
-              { $set: { participants: updatedParticipants } }
-            ).catch(() => {}); // Fallback support if using memoryDb
-          }
+        if (!meeting.participants.includes(username)) {
+          await Meeting.updateOne(
+            { roomId: cleanRoomId },
+            {
+              $set: {
+                participants: [...meeting.participants, username],
+                status: 'active'
+              }
+            }
+          );
+        } else if (meeting.status === 'ended') {
+          await Meeting.updateOne({ roomId: cleanRoomId }, { $set: { status: 'active' } });
         }
       } catch (err) {
-        console.error('Error updating meeting participants in DB:', err);
+        console.error('Error updating meeting participants in DB:', err.message);
       }
 
       // 1. Tell the joining user who else is in the room
-      // Exclude current socket
-      const otherPeers = participantList.filter(p => p.socketId !== socket.id);
+      const otherPeers = participantList.filter((p) => p.socketId !== socket.id);
       socket.emit('all-peers', otherPeers);
 
       // 2. Broadcast to other users in the room that this user joined
-      socket.to(roomId).emit('peer-joined', {
-        socketId: socket.id,
-        username,
-        name,
-        avatar: avatar || 'avatar1',
-        audio: true,
-        video: true,
-        screenShare: false,
-        handRaised: false,
-        networkQuality: 'excellent'
-      });
+      socket.to(cleanRoomId).emit('peer-joined', room.participants[socket.id]);
 
-      // Update room participant count
-      io.to(roomId).emit('room-info', {
-        roomId,
+      // 3. Update room participant count
+      io.to(cleanRoomId).emit('room-info', {
+        roomId: cleanRoomId,
         participantCount: participantList.length,
         participants: participantList
       });
     });
 
     // WebRTC Signaling: SDP Offer
-    socket.on('send-offer', ({ targetSocketId, offer }) => {
-      console.log(`Forwarding offer from ${socket.id} to ${targetSocketId}`);
+    socket.on('send-offer', ({ roomId, targetSocketId, offer } = {}) => {
+      if (!targetSocketId || !offer) return;
+      if (roomId && activeRooms[roomId]) {
+        const room = activeRooms[roomId];
+        if (!room.participants[socket.id] || !room.participants[targetSocketId]) return;
+      }
       io.to(targetSocketId).emit('receive-offer', {
         senderSocketId: socket.id,
         offer
@@ -103,8 +154,12 @@ export default function socketHandler(io) {
     });
 
     // WebRTC Signaling: SDP Answer
-    socket.on('send-answer', ({ targetSocketId, answer }) => {
-      console.log(`Forwarding answer from ${socket.id} to ${targetSocketId}`);
+    socket.on('send-answer', ({ roomId, targetSocketId, answer } = {}) => {
+      if (!targetSocketId || !answer) return;
+      if (roomId && activeRooms[roomId]) {
+        const room = activeRooms[roomId];
+        if (!room.participants[socket.id] || !room.participants[targetSocketId]) return;
+      }
       io.to(targetSocketId).emit('receive-answer', {
         senderSocketId: socket.id,
         answer
@@ -112,39 +167,48 @@ export default function socketHandler(io) {
     });
 
     // WebRTC Signaling: ICE Candidate
-    socket.on('send-ice-candidate', ({ targetSocketId, candidate }) => {
+    socket.on('send-ice-candidate', ({ roomId, targetSocketId, candidate } = {}) => {
+      if (!targetSocketId || !candidate) return;
+      if (roomId && activeRooms[roomId]) {
+        const room = activeRooms[roomId];
+        if (!room.participants[socket.id] || !room.participants[targetSocketId]) return;
+      }
       io.to(targetSocketId).emit('receive-ice-candidate', {
         senderSocketId: socket.id,
         candidate
       });
     });
 
-    // Media and status toggles (Audio, Video, ScreenShare, Raise Hand, etc.)
-    socket.on('toggle-media', ({ roomId, type, status }) => {
-      if (activeRooms[roomId] && activeRooms[roomId].participants[socket.id]) {
-        activeRooms[roomId].participants[socket.id][type] = status;
-        
-        // Broadcast change to other users in the room
-        socket.to(roomId).emit('peer-media-toggled', {
+    // Media and status toggles
+    socket.on('toggle-media', ({ roomId, type, status } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      if (!ALLOWED_MEDIA_TYPES.has(type) || typeof status !== 'boolean') return;
+
+      const room = activeRooms[cleanRoomId];
+      if (room && room.participants[socket.id]) {
+        room.participants[socket.id][type] = status;
+
+        socket.to(cleanRoomId).emit('peer-media-toggled', {
           socketId: socket.id,
           type,
           status
         });
 
-        // Send updated participants list
-        io.to(roomId).emit('room-info', {
-          roomId,
-          participantCount: Object.keys(activeRooms[roomId].participants).length,
-          participants: Object.values(activeRooms[roomId].participants)
+        io.to(cleanRoomId).emit('room-info', {
+          roomId: cleanRoomId,
+          participantCount: Object.keys(room.participants).length,
+          participants: Object.values(room.participants)
         });
       }
     });
 
     // Network quality update
-    socket.on('update-network-quality', ({ roomId, quality }) => {
-      if (activeRooms[roomId] && activeRooms[roomId].participants[socket.id]) {
-        activeRooms[roomId].participants[socket.id].networkQuality = quality;
-        socket.to(roomId).emit('peer-network-updated', {
+    socket.on('update-network-quality', ({ roomId, quality } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (room && room.participants[socket.id] && typeof quality === 'string') {
+        room.participants[socket.id].networkQuality = quality;
+        socket.to(cleanRoomId).emit('peer-network-updated', {
           socketId: socket.id,
           quality
         });
@@ -152,148 +216,167 @@ export default function socketHandler(io) {
     });
 
     // Active Speaker update
-    socket.on('active-speaker', ({ roomId, isSpeaking }) => {
-      socket.to(roomId).emit('peer-speaking', {
-        socketId: socket.id,
-        isSpeaking
-      });
+    socket.on('active-speaker', ({ roomId, isSpeaking } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (room && room.participants[socket.id]) {
+        socket.to(cleanRoomId).emit('peer-speaking', {
+          socketId: socket.id,
+          isSpeaking: Boolean(isSpeaking)
+        });
+      }
     });
 
     // Send emoji reaction
-    socket.on('send-reaction', ({ roomId, emoji }) => {
-      if (activeRooms[roomId] && activeRooms[roomId].participants[socket.id]) {
-        const senderName = activeRooms[roomId].participants[socket.id].name;
-        io.to(roomId).emit('receive-reaction', {
+    socket.on('send-reaction', ({ roomId, emoji } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (room && room.participants[socket.id] && typeof emoji === 'string' && emoji.length <= 8) {
+        io.to(cleanRoomId).emit('receive-reaction', {
           socketId: socket.id,
-          senderName,
+          senderName: name,
           emoji
         });
       }
     });
 
     // Real-time Chat message
-    socket.on('send-chat-message', async ({ roomId, text }) => {
-      if (activeRooms[roomId] && activeRooms[roomId].participants[socket.id]) {
-        const participant = activeRooms[roomId].participants[socket.id];
-        
-        try {
-          // Save message in MongoDB
-          const message = await Message.create({
-            roomId,
-            sender: participant.username,
-            text,
-            timestamp: new Date()
-          });
+    socket.on('send-chat-message', async ({ roomId, text } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (!room || !room.participants[socket.id]) return;
 
-          // Broadcast message to everyone in the room
-          io.to(roomId).emit('receive-chat-message', {
-            _id: message._id,
-            roomId,
-            sender: participant.username,
-            senderName: participant.name,
-            text: message.text,
-            timestamp: message.timestamp
-          });
-        } catch (err) {
-          console.error('Error saving chat message:', err);
-        }
+      if (typeof text !== 'string') return;
+      const cleanText = text.trim();
+      if (!cleanText || cleanText.length > 2000) return;
+
+      try {
+        const message = await Message.create({
+          roomId: cleanRoomId,
+          sender: username,
+          senderName: name,
+          text: cleanText,
+          timestamp: new Date()
+        });
+
+        io.to(cleanRoomId).emit('receive-chat-message', {
+          _id: message._id,
+          roomId: cleanRoomId,
+          sender: username,
+          senderName: name,
+          text: message.text,
+          timestamp: message.timestamp
+        });
+      } catch (err) {
+        console.error('Error saving chat message:', err.message);
+        socket.emit('chat-error', { message: 'Failed to send message' });
       }
     });
 
     // Typing indicator
-    socket.on('typing', ({ roomId, isTyping }) => {
-      if (activeRooms[roomId] && activeRooms[roomId].participants[socket.id]) {
-        const username = activeRooms[roomId].participants[socket.id].username;
-        const name = activeRooms[roomId].participants[socket.id].name;
-        socket.to(roomId).emit('peer-typing', {
+    socket.on('typing', ({ roomId, isTyping } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (room && room.participants[socket.id]) {
+        socket.to(cleanRoomId).emit('peer-typing', {
           socketId: socket.id,
           username,
           name,
-          isTyping
+          isTyping: Boolean(isTyping)
         });
       }
     });
 
     // --- WAITING ROOM LOGIC ---
 
-    // Join waiting room queue
-    socket.on('join-waiting-room', ({ roomId, username, name, avatar }) => {
-      console.log(`User ${username} joined waiting room for room ${roomId}`);
-      
-      socket.join(`${roomId}-waiting`);
+    socket.on('join-waiting-room', async ({ roomId } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      if (!cleanRoomId) return;
 
-      if (!activeRooms[roomId]) {
-        activeRooms[roomId] = {
-          creatorUsername: null,
+      let meeting = null;
+      try {
+        meeting = await Meeting.findOne({ roomId: cleanRoomId });
+      } catch (err) {
+        console.error('Error checking meeting for waiting room:', err.message);
+      }
+
+      if (!meeting) {
+        socket.emit('room-error', { message: 'Meeting room not found' });
+        return;
+      }
+
+      socket.join(`${cleanRoomId}-waiting`);
+
+      if (!activeRooms[cleanRoomId]) {
+        activeRooms[cleanRoomId] = {
+          creatorUsername: meeting.creator,
           startTime: Date.now(),
           participants: {},
           waitingList: {}
         };
       }
 
-      activeRooms[roomId].waitingList[socket.id] = {
+      activeRooms[cleanRoomId].waitingList[socket.id] = {
         socketId: socket.id,
         username,
         name,
-        avatar: avatar || 'avatar1'
+        avatar
       };
 
-      // Notify the meeting room (specifically the creator/participants) about the waiting user
-      io.to(roomId).emit('waiting-room-update', {
-        waitingList: Object.values(activeRooms[roomId].waitingList)
+      io.to(cleanRoomId).emit('waiting-room-update', {
+        waitingList: Object.values(activeRooms[cleanRoomId].waitingList)
       });
-      
-      // Let the waiting user know they are in the waiting queue
+
       socket.emit('waiting-room-status', { status: 'waiting' });
     });
 
     // Creator fetches waiting list
-    socket.on('get-waiting-list', ({ roomId }) => {
-      if (activeRooms[roomId]) {
+    socket.on('get-waiting-list', ({ roomId } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (room && room.creatorUsername === username) {
         socket.emit('waiting-room-update', {
-          waitingList: Object.values(activeRooms[roomId].waitingList)
+          waitingList: Object.values(room.waitingList)
         });
       }
     });
 
-    // Action on waiting user (approve or deny)
-    socket.on('waiting-room-action', ({ roomId, targetSocketId, action }) => {
-      if (activeRooms[roomId] && activeRooms[roomId].waitingList[targetSocketId]) {
-        const waitingUser = activeRooms[roomId].waitingList[targetSocketId];
-        delete activeRooms[roomId].waitingList[targetSocketId];
+    // Action on waiting user (host only)
+    socket.on('waiting-room-action', ({ roomId, targetSocketId, action } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      const room = activeRooms[cleanRoomId];
+      if (!room || room.creatorUsername !== username) return;
 
-        // Notify room about updated waiting list
-        io.to(roomId).emit('waiting-room-update', {
-          waitingList: Object.values(activeRooms[roomId].waitingList)
+      if (room.waitingList[targetSocketId]) {
+        delete room.waitingList[targetSocketId];
+
+        io.to(cleanRoomId).emit('waiting-room-update', {
+          waitingList: Object.values(room.waitingList)
         });
 
         if (action === 'approve') {
-          // Tell the specific socket that they are approved
           io.to(targetSocketId).emit('waiting-room-status', { status: 'approved' });
         } else {
-          // Tell the specific socket that they are denied
           io.to(targetSocketId).emit('waiting-room-status', { status: 'denied' });
         }
       }
     });
 
     // Leaving the room manually
-    socket.on('leave-room', ({ roomId }) => {
-      console.log(`User ${socket.id} leaving room ${roomId}`);
-      handleRoomCleanup(socket, roomId, io);
-      socket.leave(roomId);
+    socket.on('leave-room', ({ roomId } = {}) => {
+      const cleanRoomId = typeof roomId === 'string' ? roomId.trim().toLowerCase() : '';
+      if (!cleanRoomId) return;
+      handleRoomCleanup(socket, cleanRoomId, io);
+      socket.leave(cleanRoomId);
     });
 
     // Disconnection
     socket.on('disconnect', () => {
-      console.log(`Socket disconnected: ${socket.id}`);
-      
-      // Find which room this user was in
-      for (const roomId in activeRooms) {
+      for (const roomId of Object.keys(activeRooms)) {
         if (activeRooms[roomId].participants[socket.id]) {
           handleRoomCleanup(socket, roomId, io);
         }
-        if (activeRooms[roomId].waitingList[socket.id]) {
+        if (activeRooms[roomId]?.waitingList[socket.id]) {
           delete activeRooms[roomId].waitingList[socket.id];
           io.to(roomId).emit('waiting-room-update', {
             waitingList: Object.values(activeRooms[roomId].waitingList)
@@ -304,7 +387,6 @@ export default function socketHandler(io) {
   });
 }
 
-// Helper to handle user removal and room duration saving
 async function handleRoomCleanup(socket, roomId, io) {
   const room = activeRooms[roomId];
   if (!room) return;
@@ -312,12 +394,8 @@ async function handleRoomCleanup(socket, roomId, io) {
   const participant = room.participants[socket.id];
   if (!participant) return;
 
-  console.log(`Cleaning up user ${participant.username} from room ${roomId}`);
-
-  // Delete participant
   delete room.participants[socket.id];
 
-  // Notify other peers in the room
   socket.to(roomId).emit('peer-left', {
     socketId: socket.id,
     username: participant.username,
@@ -326,27 +404,31 @@ async function handleRoomCleanup(socket, roomId, io) {
 
   const remainingParticipants = Object.values(room.participants);
 
-  // Update room info
   io.to(roomId).emit('room-info', {
     roomId,
     participantCount: remainingParticipants.length,
     participants: remainingParticipants
   });
 
-  // If no one is left in the room, update the meeting duration in DB and delete room from memory
   if (remainingParticipants.length === 0) {
-    const elapsedSeconds = Math.floor((Date.now() - room.startTime) / 1000);
-    console.log(`Room ${roomId} is empty. Total duration: ${elapsedSeconds} seconds.`);
-    
+    const elapsedSeconds = Math.max(1, Math.floor((Date.now() - room.startTime) / 1000));
     try {
-      await Meeting.raw.updateOne(
+      const existing = await Meeting.findOne({ roomId });
+      const totalDuration = (existing?.duration || 0) + elapsedSeconds;
+      await Meeting.updateOne(
         { roomId },
-        { $set: { duration: elapsedSeconds } }
-      ).catch(() => {}); // Fallback support if using memoryDb
+        {
+          $set: {
+            duration: totalDuration,
+            status: 'ended',
+            endedAt: new Date()
+          }
+        }
+      );
     } catch (err) {
-      console.error('Error updating meeting duration:', err);
+      console.error('Error updating meeting duration:', err.message);
     }
-    
+
     delete activeRooms[roomId];
   }
 }

@@ -5,27 +5,51 @@ const meetingSchema = new mongoose.Schema({
   roomId: {
     type: String,
     required: true,
-    unique: true
+    unique: true,
+    trim: true,
+    index: true
   },
   title: {
     type: String,
-    default: 'Untitled Meeting'
+    default: 'Untitled Meeting',
+    trim: true,
+    maxlength: 120
   },
   creator: {
-    type: String, // Username or User ID
-    required: true
+    type: String,
+    required: true,
+    index: true
   },
   participants: {
-    type: [String], // Array of usernames
-    default: []
+    type: [String],
+    default: [],
+    index: true
   },
   duration: {
-    type: Number, // In minutes or seconds
+    type: Number,
     default: 0
+  },
+  status: {
+    type: String,
+    enum: ['active', 'ended'],
+    default: 'active'
+  },
+  waitingRoomEnabled: {
+    type: Boolean,
+    default: false
+  },
+  startedAt: {
+    type: Date,
+    default: Date.now
+  },
+  endedAt: {
+    type: Date,
+    default: null
   },
   createdAt: {
     type: Date,
-    default: Date.now
+    default: Date.now,
+    index: true
   }
 });
 
@@ -49,6 +73,12 @@ const Meeting = {
       return await MongooseMeeting.create(meetingData);
     }
     return await MemoryMeeting.create(meetingData);
+  },
+  updateOne: async (query, updateData) => {
+    if (global.dbConnected) {
+      return await MongooseMeeting.updateOne(query, updateData);
+    }
+    return await MemoryMeeting.updateOne(query, updateData);
   },
   deleteOne: async (query) => {
     if (global.dbConnected) {

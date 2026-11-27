@@ -1,4 +1,3 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from '@mui/material/styles';
@@ -6,8 +5,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { getMuiTheme } from './styles/theme';
 import Navbar from './components/Navbar';
 import LandingPage from './pages/LandingPage';
-import Login from './pages/Login';
-import Register from './pages/Register';
+import Authentication from './pages/authentication';
 import Dashboard from './pages/Dashboard';
 import VideoMeet from './pages/VideoMeet';
 import Profile from './pages/Profile';
@@ -21,7 +19,6 @@ function MainApp() {
     <ThemeProvider theme={muiTheme}>
       <CssBaseline />
       <Routes>
-        {/* Landing Page */}
         <Route
           path="/"
           element={
@@ -32,13 +29,12 @@ function MainApp() {
           }
         />
 
-        {/* Guest Authentication Routes */}
         <Route
           path="/login"
           element={
             <GuestRoute>
               <Navbar />
-              <Login />
+              <Authentication />
             </GuestRoute>
           }
         />
@@ -47,12 +43,20 @@ function MainApp() {
           element={
             <GuestRoute>
               <Navbar />
-              <Register />
+              <Authentication />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/auth"
+          element={
+            <GuestRoute>
+              <Navbar />
+              <Authentication />
             </GuestRoute>
           }
         />
 
-        {/* Protected Dashboard and Settings */}
         <Route
           path="/dashboard"
           element={
@@ -72,7 +76,6 @@ function MainApp() {
           }
         />
 
-        {/* Video Conferencing Room: Hide Navbar for fullscreen meeting */}
         <Route
           path="/meet/:roomId"
           element={
@@ -82,7 +85,6 @@ function MainApp() {
           }
         />
 
-        {/* Redirect unknown routes */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </ThemeProvider>

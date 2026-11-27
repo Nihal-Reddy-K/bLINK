@@ -1,65 +1,95 @@
-import React, { createContext, useState, useEffect, useContext } from 'react';
+import { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import api from '../services/api';
 
 const AuthContext = createContext(null);
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [themeMode, setThemeMode] = useState('dark'); // Default theme is dark as requested
-
-  useEffect(() => {
-    // Check for existing token and user on mount
-    const token = localStorage.getItem('blink_token');
-    const storedUser = localStorage.getItem('blink_user');
-    const storedTheme = localStorage.getItem('blink_theme');
-
-    if (storedTheme) {
-      setThemeMode(storedTheme);
+const getInitialUser = () => {
+  const token = localStorage.getItem('blink_token');
+  const storedUser = localStorage.getItem('blink_user');
+  if (token && storedUser) {
+    try {
+      return JSON.parse(storedUser);
+    } catch {
+      localStorage.removeItem('blink_token');
+      localStorage.removeItem('blink_user');
     }
+  }
+  return null;
+};
 
-    if (token && storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-        // Verify token & fetch fresh profile
-        verifyAndFetchUser();
-      } catch (e) {
-        logout();
-      }
-    } else {
-      setLoading(false);
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(getInitialUser);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('blink_token')));
+  const [themeMode, setThemeMode] = useState(() => localStorage.getItem('blink_theme') || 'dark');
+
+  const clearSession = useCallback(() => {
+    localStorage.removeItem('blink_token');
+    localStorage.removeItem('blink_user');
+    setUser(null);
+  }, []);
+
+  const syncPreferencesToLocalStorage = useCallback((prefs) => {
+    if (!prefs) return;
+    if (typeof prefs.defaultCameraOn === 'boolean') {
+      localStorage.setItem('blink_setting_camera', String(prefs.defaultCameraOn));
+    }
+    if (typeof prefs.defaultMicOn === 'boolean') {
+      localStorage.setItem('blink_setting_mic', String(prefs.defaultMicOn));
+    }
+    if (typeof prefs.waitingRoomEnabled === 'boolean') {
+      localStorage.setItem('blink_setting_waitingroom', String(prefs.waitingRoomEnabled));
+    }
+    if (typeof prefs.notificationsEnabled === 'boolean') {
+      localStorage.setItem('blink_setting_notifications', String(prefs.notificationsEnabled));
     }
   }, []);
 
-  // Sync theme to DOM body
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
     localStorage.setItem('blink_theme', themeMode);
   }, [themeMode]);
 
-  const verifyAndFetchUser = async () => {
-    try {
-      const response = await api.get('/users/profile');
-      if (response.data.success) {
-        const freshUser = response.data.user;
-        setUser(freshUser);
-        localStorage.setItem('blink_user', JSON.stringify(freshUser));
-      }
-    } catch (err) {
-      console.error('Failed to verify token:', err);
-      logout();
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    const token = localStorage.getItem('blink_token');
+    if (!token) {
+      return;
     }
-  };
+
+    let active = true;
+    api
+      .get('/users/profile')
+      .then((response) => {
+        if (!active) return;
+        if (response.data.success) {
+          const freshUser = response.data.user;
+          setUser(freshUser);
+          localStorage.setItem('blink_user', JSON.stringify(freshUser));
+          syncPreferencesToLocalStorage(freshUser.preferences);
+        } else {
+          clearSession();
+        }
+      })
+      .catch(() => {
+        if (active) clearSession();
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [clearSession, syncPreferencesToLocalStorage]);
 
   const login = async (username, password) => {
     try {
       const response = await api.post('/users/login', { username, password });
       if (response.data.success) {
         const { token, ...userData } = response.data;
+        delete userData.success;
         localStorage.setItem('blink_token', token);
         localStorage.setItem('blink_user', JSON.stringify(userData));
+        syncPreferencesToLocalStorage(userData.preferences);
         setUser(userData);
         return { success: true };
       }
@@ -70,13 +100,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const register = async (name, username, password, avatar) => {
+  const register = async (name, username, password, avatar = 'avatar1') => {
     try {
       const response = await api.post('/users/register', { name, username, password, avatar });
       if (response.data.success) {
         const { token, ...userData } = response.data;
+        delete userData.success;
         localStorage.setItem('blink_token', token);
         localStorage.setItem('blink_user', JSON.stringify(userData));
+        syncPreferencesToLocalStorage(userData.preferences);
         setUser(userData);
         return { success: true };
       }
@@ -87,19 +119,29 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('blink_token');
-    localStorage.removeItem('blink_user');
-    setUser(null);
+  const logout = async () => {
+    try {
+      if (localStorage.getItem('blink_token')) {
+        await api.post('/users/logout').catch(() => {});
+      }
+    } finally {
+      clearSession();
+    }
   };
 
-  const updateProfile = async (name, avatar) => {
+  const updateProfile = async (name, avatar, preferences) => {
     try {
-      const response = await api.put('/users/profile', { name, avatar });
+      const payload = {};
+      if (typeof name === 'string') payload.name = name;
+      if (typeof avatar === 'string' && avatar) payload.avatar = avatar;
+      if (preferences && typeof preferences === 'object') payload.preferences = preferences;
+
+      const response = await api.put('/users/profile', payload);
       if (response.data.success) {
         const updatedUser = response.data.user;
         setUser(updatedUser);
         localStorage.setItem('blink_user', JSON.stringify(updatedUser));
+        syncPreferencesToLocalStorage(updatedUser.preferences);
         return { success: true };
       }
       return { success: false, message: response.data.message || 'Update failed' };
@@ -113,7 +155,7 @@ export const AuthProvider = ({ children }) => {
     setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const getProfileStats = async () => {
+  const getProfileStats = useCallback(async () => {
     try {
       const response = await api.get('/users/profile');
       if (response.data.success) {
@@ -124,7 +166,7 @@ export const AuthProvider = ({ children }) => {
       console.error('Error fetching profile stats:', error);
       return null;
     }
-  };
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -145,6 +187,7 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {

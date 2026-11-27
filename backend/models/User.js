@@ -4,12 +4,17 @@ import { MemoryUser } from './memoryDb.js';
 const userSchema = new mongoose.Schema({
   name: {
     type: String,
-    required: true
+    required: true,
+    trim: true,
+    maxlength: 80
   },
   username: {
     type: String,
     required: true,
-    unique: true
+    unique: true,
+    lowercase: true,
+    trim: true,
+    index: true
   },
   password: {
     type: String,
@@ -22,6 +27,14 @@ const userSchema = new mongoose.Schema({
   avatar: {
     type: String,
     default: 'avatar1'
+  },
+  preferences: {
+    defaultCameraOn: { type: Boolean, default: true },
+    defaultMicOn: { type: Boolean, default: true },
+    waitingRoomEnabled: { type: Boolean, default: false },
+    notificationsEnabled: { type: Boolean, default: true },
+    preferredVideoDevice: { type: String, default: '' },
+    preferredAudioDevice: { type: String, default: '' }
   },
   createdAt: {
     type: Date,
@@ -56,7 +69,6 @@ const User = {
     }
     return await MemoryUser.findByIdAndUpdate(id, updateData, options);
   },
-  // Expose the raw model if needed
   raw: MongooseUser
 };
 
