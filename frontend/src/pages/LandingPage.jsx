@@ -73,7 +73,7 @@ const LandingPage = () => {
       {/* HERO SECTION */}
       <Container maxWidth="lg" sx={{ pt: { xs: 7, md: 12 }, pb: { xs: 7, md: 10 } }}>
         <Grid container spacing={6} alignItems="center">
-          <Grid item xs={12} md={7} className="animate-fade-in">
+          <Grid size={{ xs: 12, md: 7 }} className="animate-fade-in">
             <Chip
               label="Real-Time Video Conferencing"
               size="small"
@@ -135,8 +135,8 @@ const LandingPage = () => {
             </Stack>
           </Grid>
 
-          <Grid item xs={12} md={5}>
-            <Card sx={{ p: 3 }}>
+          <Grid size={{ xs: 12, md: 5 }}>
+            <Card sx={{ p: 3, width: '100%' }}>
               <Stack spacing={2.5}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
@@ -146,13 +146,14 @@ const LandingPage = () => {
                 </Box>
 
                 <Grid container spacing={1.5}>
-                  <Grid item xs={6}>
+                  <Grid size={{ xs: 6 }}>
                     <Box
                       sx={{
                         aspectRatio: '16/10',
                         borderRadius: '10px',
                         backgroundColor: 'var(--bg-color)',
                         border: '1px solid var(--card-border)',
+                        p: 1.5,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -166,13 +167,14 @@ const LandingPage = () => {
                       </Typography>
                     </Box>
                   </Grid>
-                  <Grid item xs={6}>
+                  <Grid size={{ xs: 6 }}>
                     <Box
                       sx={{
                         aspectRatio: '16/10',
                         borderRadius: '10px',
                         backgroundColor: 'var(--bg-color)',
                         border: '1px solid var(--success)',
+                        p: 1.5,
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -193,12 +195,13 @@ const LandingPage = () => {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: 2,
                     pt: 1.5,
                     borderTop: '1px solid var(--card-border)'
                   }}
                 >
                   <Typography variant="caption" sx={{ color: 'var(--text-secondary)' }}>
-                    Room: `abc-defg-hij`
+                    Room: abc-defg-hij
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'var(--success)', fontWeight: 600 }}>
                     Encrypted WebRTC
@@ -227,7 +230,7 @@ const LandingPage = () => {
 
           <Grid container spacing={3}>
             {features.map((feature, index) => (
-              <Grid item xs={12} sm={6} md={4} key={index}>
+              <Grid size={{ xs: 12, sm: 6, md: 4 }} key={index}>
                 <Card sx={{ height: '100%' }}>
                   <CardContent sx={{ p: 3.5 }}>
                     <Box
@@ -262,7 +265,7 @@ const LandingPage = () => {
       <Box id="why" sx={{ py: { xs: 8, md: 10 }, borderTop: '1px solid var(--card-border)' }}>
         <Container maxWidth="lg">
           <Grid container spacing={6} alignItems="center">
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <Typography variant="overline" sx={{ color: 'var(--primary)', fontWeight: 700, letterSpacing: '1.5px' }}>
                 SECURITY &amp; RELIABILITY
               </Typography>
@@ -273,7 +276,7 @@ const LandingPage = () => {
                 Every API request and Socket.io signaling event is authenticated with JWT, backed by bcrypt password hashing, rate limiting, and persistent MongoDB storage.
               </Typography>
             </Grid>
-            <Grid item xs={12} md={6}>
+            <Grid size={{ xs: 12, md: 6 }}>
               <Card>
                 <CardContent sx={{ p: 3.5 }}>
                   <Stack spacing={2}>

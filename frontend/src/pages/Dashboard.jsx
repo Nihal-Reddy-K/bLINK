@@ -207,7 +207,7 @@ const Dashboard = () => {
     <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
       <Grid container spacing={3} className="animate-fade-in">
         {/* LEFT COLUMN: PROFILE & MEETING ACTIONS */}
-        <Grid item xs={12} md={4}>
+        <Grid size={{ xs: 12, md: 4 }}>
           <Stack spacing={3}>
             <Card>
               <CardContent sx={{ p: 3.5, textAlign: 'center' }}>
@@ -240,7 +240,7 @@ const Dashboard = () => {
                 <Divider sx={{ mb: 2.5, borderColor: 'var(--card-border)' }} />
 
                 <Grid container spacing={2}>
-                  <Grid item xs={6}>
+                  <Grid size={{ xs: 6 }}>
                     {loadingStats ? (
                       <Skeleton variant="text" width="50%" sx={{ mx: 'auto' }} />
                     ) : (
@@ -252,7 +252,7 @@ const Dashboard = () => {
                       Meetings
                     </Typography>
                   </Grid>
-                  <Grid item xs={6}>
+                  <Grid size={{ xs: 6 }}>
                     {loadingStats ? (
                       <Skeleton variant="text" width="50%" sx={{ mx: 'auto' }} />
                     ) : (
@@ -336,7 +336,7 @@ const Dashboard = () => {
         </Grid>
 
         {/* RIGHT COLUMN: MEETING HISTORY */}
-        <Grid item xs={12} md={8}>
+        <Grid size={{ xs: 12, md: 8 }}>
           <Card sx={{ height: '100%' }}>
             <CardContent sx={{ p: { xs: 2.5, sm: 3.5 }, display: 'flex', flexDirection: 'column', minHeight: '500px' }}>
               <Box
@@ -422,7 +422,7 @@ const Dashboard = () => {
                         <Card key={meeting.roomId} variant="outlined" sx={{ boxShadow: 'none' }}>
                           <CardContent sx={{ p: 2.5 }}>
                             <Grid container spacing={2} alignItems="center">
-                              <Grid item xs={12} sm={8}>
+                              <Grid size={{ xs: 12, sm: 8 }}>
                                 <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75 }}>
                                   <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                                     {meeting.title}
@@ -487,10 +487,7 @@ const Dashboard = () => {
                                 )}
                               </Grid>
 
-                              <Grid
-                                item
-                                xs={12}
-                                sm={4}
+                              <Grid size={{ xs: 12, sm: 4 }}
                                 sx={{ display: 'flex', justifyContent: { xs: 'flex-start', sm: 'flex-end' }, gap: 0.5 }}
                               >
                                 <Tooltip title="Copy Invite Link">

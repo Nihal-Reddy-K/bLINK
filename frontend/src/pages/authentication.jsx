@@ -198,6 +198,7 @@ const Authentication = () => {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
+                  helperText={isSignUp ? '3–30 characters: letters, numbers, and underscores only' : undefined}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">

@@ -70,6 +70,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-elevated) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

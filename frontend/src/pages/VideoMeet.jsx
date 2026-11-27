@@ -1019,7 +1019,7 @@ const VideoMeet = () => {
             </Alert>
           )}
           <Grid container spacing={4} alignItems="center" className="animate-fade-in">
-            <Grid item xs={12} md={7}>
+            <Grid size={{ xs: 12, md: 7 }}>
               <Box
                 sx={{
                   position: 'relative',
@@ -1076,7 +1076,7 @@ const VideoMeet = () => {
               </Box>
             </Grid>
 
-            <Grid item xs={12} md={5}>
+            <Grid size={{ xs: 12, md: 5 }}>
               <Card>
                 <CardContent sx={{ p: 3.5 }}>
                   <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.75 }}>
@@ -1244,7 +1244,7 @@ const VideoMeet = () => {
         <Box sx={{ flexGrow: 1, p: { xs: 1.5, sm: 2.5 }, display: 'flex', alignItems: 'center', justifyContent: 'center', overflowY: 'auto' }}>
           <Grid container spacing={2} sx={{ width: '100%', height: '100%', alignContent: 'center', justifyContent: 'center' }}>
             {/* Local Video Tile */}
-            <Grid item {...gridSizes} sx={{ display: 'flex', justifyContent: 'center', height: participantCount <= 2 ? { xs: '45%', sm: '78%' } : 'auto', maxHeight: '480px' }}>
+            <Grid size={gridSizes} sx={{ display: 'flex', justifyContent: 'center', height: participantCount <= 2 ? { xs: '45%', sm: '78%' } : 'auto', maxHeight: '480px' }}>
               <Box
                 sx={{
                   position: 'relative',
@@ -1295,7 +1295,7 @@ const VideoMeet = () => {
             {participants.map((peer) => {
               const connState = peerConnectionStates[peer.socketId];
               return (
-                <Grid item {...gridSizes} key={peer.socketId} sx={{ display: 'flex', justifyContent: 'center', height: participantCount <= 2 ? { xs: '45%', sm: '78%' } : 'auto', maxHeight: '480px' }}>
+                <Grid size={gridSizes} key={peer.socketId} sx={{ display: 'flex', justifyContent: 'center', height: participantCount <= 2 ? { xs: '45%', sm: '78%' } : 'auto', maxHeight: '480px' }}>
                   <Box
                     sx={{
                       position: 'relative',

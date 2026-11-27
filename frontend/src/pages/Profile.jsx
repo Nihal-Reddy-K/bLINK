@@ -155,7 +155,7 @@ const Profile = () => {
       </Box>
 
       <Grid container spacing={3} className="animate-fade-in">
-        <Grid item xs={12} md={7}>
+        <Grid size={{ xs: 12, md: 7 }}>
           <Card sx={{ height: '100%' }}>
             <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
               <Typography variant="h6" sx={{ fontWeight: 700, mb: 3, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -248,7 +248,7 @@ const Profile = () => {
           </Card>
         </Grid>
 
-        <Grid item xs={12} md={5}>
+        <Grid size={{ xs: 12, md: 5 }}>
           <Stack spacing={3}>
             <Card>
               <CardContent sx={{ p: 3.5 }}>
