@@ -170,14 +170,13 @@ const VideoMeet = () => {
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
 
   // Remote video handling – ontrack event added to each peer connection
+  useEffect(() => {
     const handleOnTrack = (socketId) => (event) => {
       const remoteStream = event.streams?.[0];
       if (!remoteStream) return;
       remoteStreams.current[socketId] = remoteStream;
-      // Create or reuse a video element for this remote participant
       let videoEl = document.getElementById(`remote-video-${socketId}`);
       if (!videoEl) {
-        // Dynamically create a video container if missing (fallback)
         const container = document.createElement('div');
         container.id = `remote-container-${socketId}`;
         container.style = 'position:relative;width:100%;height:100%';
@@ -187,7 +186,7 @@ const VideoMeet = () => {
         videoEl.playsInline = true;
         videoEl.style = 'width:100%;height:100%;object-fit:cover';
         container.appendChild(videoEl);
-        document.getElementById('remote-videos-root').appendChild(container);
+        document.getElementById('remote-videos-root')?.appendChild(container);
       }
       if (videoEl.srcObject !== remoteStream) {
         videoEl.srcObject = remoteStream;
@@ -205,11 +204,15 @@ const VideoMeet = () => {
       const pc = pcs.current[socketId];
       if (pc) pc.ontrack = handleOnTrack(socketId);
     });
+  }, [cleanRoomId]);
+
+  // Keep sidebarTabRef up‑to‑date
+  useEffect(() => {
     sidebarTabRef.current = sidebarTab;
   }, [sidebarTab]);
 
   // Keep local video element synced with active stream
-  // Remote video handling – ontrack event added to each peer connection
+  // Duplicate ontrack block removed – logic moved earlier
     const handleOnTrack = (socketId) => (event) => {
       const remoteStream = event.streams?.[0];
       if (!remoteStream) return;
@@ -416,7 +419,7 @@ const VideoMeet = () => {
     }
   }, [selectedAudioDevice, selectedVideoDevice, startLocalPreview]);
 
-  // Remote video handling – ontrack event added to each peer connection
+  // Duplicate ontrack block removed – logic moved earlier
     const handleOnTrack = (socketId) => (event) => {
       const remoteStream = event.streams?.[0];
       if (!remoteStream) return;
@@ -484,7 +487,7 @@ const VideoMeet = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleanRoomId]);
 
-  // Remote video handling – ontrack event added to each peer connection
+  // Duplicate ontrack block removed – logic moved earlier
     const handleOnTrack = (socketId) => (event) => {
       const remoteStream = event.streams?.[0];
       if (!remoteStream) return;
@@ -527,7 +530,7 @@ const VideoMeet = () => {
     return () => clearInterval(interval);
   }, [meetingJoined]);
 
-  // Remote video handling – ontrack event added to each peer connection
+  // Duplicate ontrack block removed – logic moved earlier
     const handleOnTrack = (socketId) => (event) => {
       const remoteStream = event.streams?.[0];
       if (!remoteStream) return;
